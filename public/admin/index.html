@@ -401,6 +401,36 @@ input::placeholder { color: #6f69a3; }
     i.addEventListener('input', function () { onInput(i.value); }); return i;
   }
   function field(label, input, hint, cls) { return el('label', { class: 'f' + (cls ? ' ' + cls : '') }, [el('span', { class: 'fl', text: label }), input, hint ? el('small', { text: hint }) : null]); }
+  /* Fetch the best available YouTube thumbnail (maxres 1280x720 -> sd -> hq) from a video link. Manual URL fields stay as the fallback. */
+  function ytBestThumb(id, done) {
+    var names = ['maxresdefault', 'sddefault', 'hqdefault'], n = 0;
+    (function next() {
+      if (n >= names.length) { done(''); return; }
+      var url = 'https://i.ytimg.com/vi/' + id + '/' + names[n++] + '.jpg', im = new Image();
+      im.onload = function () { if (im.naturalWidth > 120) done(url); else next(); }; /* YouTube serves a tiny grey 120px placeholder when a size does not exist */
+      im.onerror = next; im.src = url;
+    })();
+  }
+  function ytFetcher(onPick, hint) {
+    var inp = el('input', { type: 'text', autocomplete: 'off', placeholder: 'Paste YouTube video link to auto-fetch the HD thumbnail', 'aria-label': 'YouTube link to fetch thumbnail from' });
+    var btn = el('button', { type: 'button', class: 'mini', text: 'Get thumbnail' }), st = el('small', { text: hint || 'Optional. Or type the image URL manually below.' });
+    var busy = false;
+    function go() {
+      var p = parseYT(inp.value);
+      if (!p) { st.textContent = 'Not a valid YouTube video link. You can still paste an image URL manually below.'; return; }
+      if (busy) return; busy = true; btn.disabled = true; st.textContent = 'Fetching thumbnail…';
+      ytBestThumb(p.id, function (url) {
+        busy = false; btn.disabled = false;
+        if (!url) { st.textContent = 'Could not fetch a thumbnail for this video. Paste an image URL manually below.'; return; }
+        st.textContent = 'Thumbnail fetched (' + (/maxres/.test(url) ? '1280 × 720 HD' : /sddefault/.test(url) ? '640 × 480' : '480 × 360') + ').';
+        onPick(url, p.id);
+      });
+    }
+    btn.addEventListener('click', go);
+    inp.addEventListener('paste', function () { setTimeout(go, 0); });
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    return el('div', { class: 'f' }, [el('span', { class: 'fl', text: 'Auto thumbnail from YouTube' }), el('div', { style: 'display:flex;gap:8px;align-items:center' }, [el('div', { style: 'flex:1;min-width:0' }, [inp]), btn]), st]);
+  }
   function move(list, i, d) { var j = i + d; if (j < 0 || j >= list.length) return; var t = list[i]; list[i] = list[j]; list[j] = t; }
   function rowShell(kind, i, list, title, body, rerender) {
     var del = el('button', { type: 'button', class: 'mini danger', text: 'Delete' });
@@ -564,8 +594,15 @@ input::placeholder { color: #6f69a3; }
     cfg.day100Thumbnails.forEach(function (v, i) {
       var row, preview = el('div', { class: 'thumbbox' }), status = el('small');
       function paint() { preview.textContent = ''; if (/^https:\/\//i.test(v.image || '')) { preview.style.width = '220px'; var im = el('img', { alt: 'thumbnail preview', src: v.image }); preview.appendChild(im); status.textContent = 'Preview shown. Use 1280 × 720 pixels for best quality.'; } else { preview.textContent = 'No image'; status.textContent = 'Paste a direct HTTPS image URL.'; } }
+      var imgIn = textIn(v.image, function (t) { v.image = t; paint(); touch(); }, { placeholder: 'https://your-image-host/thumbnail.jpg' });
+      var fetcher = ytFetcher(function (url, id) {
+        v.image = url; imgIn.value = url; paint();
+        if (!v.link) { v.link = 'https://www.youtube.com/watch?v=' + id; touch(); renderDay100(); return; }
+        touch();
+      });
       row = rowShell('Thumbnail', i, cfg.day100Thumbnails, v.title, [
-        el('div', { class: 'wide vid' }, [preview, el('div', { class: 'f', style: 'flex:1;min-width:0' }, [el('span', { class: 'fl', text: 'Image URL (1280 × 720 recommended)' }), textIn(v.image, function (t) { v.image = t; paint(); touch(); }, { placeholder: 'https://your-image-host/thumbnail.jpg' }), status])]),
+        el('div', { class: 'wide' }, [fetcher]),
+        el('div', { class: 'wide vid' }, [preview, el('div', { class: 'f', style: 'flex:1;min-width:0' }, [el('span', { class: 'fl', text: 'Image URL (manual, 1280 × 720 recommended)' }), imgIn, status])]),
         field('Caption / title', textIn(v.title, function (t) { v.title = t; row._title.textContent = t || '(new)'; touch(); }, { maxlength: '150' }), null, 'wide'),
         field('YouTube link when clicked', textIn(v.link, function (t) { v.link = t; touch(); }, { placeholder: 'https://youtube.com/watch?v=…' }), 'Optional destination; defaults to channel videos.')
       ], renderDay100);
@@ -583,12 +620,15 @@ input::placeholder { color: #6f69a3; }
     var v = cfg.series;
     var preview = el('div', { class: 'thumbbox' }), status = el('small');
     function paint() { preview.textContent = ''; if (/^https:\/\//i.test(v.image || '')) { preview.style.width = '260px'; var im = el('img', { alt: 'Featured series thumbnail preview', src: v.image }); preview.appendChild(im); status.textContent = 'Preview shown. Use a 1280 × 720 image for best results.'; } else { preview.textContent = 'No thumbnail image set'; status.textContent = 'Optional: paste a direct HTTPS image URL.'; } }
+    var serImg = textIn(v.image, function (t) { v.image = t; paint(); touch(); }, { placeholder: 'https://image-host/series-thumbnail.jpg', maxlength: '1000' });
+    var serFetch = ytFetcher(function (url) { v.image = url; serImg.value = url; paint(); touch(); });
     box.appendChild(el('div', { class: 'fields' }, [
       field('Series title', textIn(v.title, function (t) { v.title = t; touch(); }, { maxlength: '120' }), null, 'wide'),
       field('Description text', textIn(v.desc, function (t) { v.desc = t; touch(); }, { maxlength: '300' }), null, 'wide'),
       field('Button label', textIn(v.buttonText, function (t) { v.buttonText = t; touch(); }, { maxlength: '60' }), null),
       field('Button URL', textIn(v.buttonUrl, function (t) { v.buttonUrl = t; touch(); }, { placeholder: 'https://youtube.com/playlist…', maxlength: '500' }), 'HTTPS link', 'wide'),
-      field('Thumbnail URL (optional, 1280 × 720 recommended)', el('div', { class: 'f' }, [textIn(v.image, function (t) { v.image = t; paint(); touch(); }, { placeholder: 'https://image-host/series-thumbnail.jpg', maxlength: '1000' }), preview, status]), null, 'wide')
+      el('div', { class: 'wide' }, [serFetch]),
+      field('Thumbnail URL (manual, optional, 1280 × 720 recommended)', el('div', { class: 'f' }, [serImg, preview, status]), null, 'wide')
     ]));
     paint();
 
@@ -606,7 +646,8 @@ input::placeholder { color: #6f69a3; }
         var input = textIn(url, function (t) { v.images[i] = t; pv(); touch(); }, { placeholder: 'https://image-host/extra-thumbnail.jpg', maxlength: '1000' });
         var del = el('button', { type: 'button', class: 'mini danger', text: 'Remove' });
         del.addEventListener('click', function () { v.images.splice(i, 1); paintExtras(); touch(); });
-        extraBox.appendChild(el('div', { class: 'extra-row' }, [el('b', { text: 'Extra ' + (i + 1) }), input, thumb, del]));
+        var ef = ytFetcher(function (u) { v.images[i] = u; input.value = u; pv(); touch(); });
+        extraBox.appendChild(el('div', { class: 'extra-row' }, [el('b', { text: 'Extra ' + (i + 1) }), el('div', { style: 'flex:1;min-width:0;display:grid;gap:8px' }, [ef, input]), thumb, del]));
         pv();
       });
     }
