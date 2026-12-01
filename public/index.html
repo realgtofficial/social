@@ -68,6 +68,13 @@ h1, h2, h3 { font-family: var(--pixel); margin: 0; line-height: 1.1; text-wrap: 
 /* Phones hide the menu list, so Downloads gets its own always-visible link there */
 .nav-dl { display: none; text-decoration: none; font-family: var(--pixel); font-weight: 700; font-size: 13px; color: #1a1200; background: var(--gold); border: 3px solid #000; box-shadow: 3px 3px 0 #000; padding: 7px 10px; white-space: nowrap; }
 
+.menu-btn { display: none; place-items: center; width: 46px; height: 42px; padding: 0; background: var(--gold); border: 3px solid #000; box-shadow: 3px 3px 0 #000; cursor: pointer; color: #1a1200; }
+.menu-btn span, .menu-btn span::before, .menu-btn span::after { display: block; width: 20px; height: 3px; background: #1a1200; position: relative; content: ""; }
+.menu-btn span::before { position: absolute; top: -7px; } .menu-btn span::after { position: absolute; top: 7px; }
+.menu-btn[aria-expanded="true"] span { background: transparent; }
+.menu-btn[aria-expanded="true"] span::before { top: 0; transform: rotate(45deg); }
+.menu-btn[aria-expanded="true"] span::after { top: 0; transform: rotate(-45deg); }
+
 /* buttons */
 .btn { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; font-family: var(--pixel); font-weight: 700; font-size: 15px; padding: 14px 20px; border: 3px solid #000; cursor: pointer; transition: transform .08s, box-shadow .08s; }
 .btn.red { background: var(--red); color: #fff; box-shadow: 5px 5px 0 #000; }
@@ -241,8 +248,13 @@ footer { border-top: 3px solid var(--line); margin-top: 40px; padding-block: 26p
   .hero { grid-template-columns: minmax(0, 1fr); padding-top: 12px; }
   .series { grid-template-columns: minmax(0, 1fr); }
   .series .art { aspect-ratio:16/9; min-height:0; }
-  .nav ul { display: none; }
-  .nav-dl { display: inline-block; }
+  .nav { position: relative; }
+  .nav-dl { display: none; }
+  .menu-btn { display: inline-grid; }
+  .nav ul { display: none; position: absolute; top: 100%; left: 0; right: 0; z-index: 50; flex-direction: column; gap: 0; padding: 8px; background: var(--surface); border: 3px solid #000; box-shadow: 5px 5px 0 #000; }
+  .nav ul.open { display: flex; }
+  .nav li a { display: block; padding: 14px 12px; font-size: 16px; color: var(--ink); border-radius: 0; }
+  .nav li + li a { border-top: 1px solid var(--line); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
 
@@ -267,6 +279,10 @@ footer { border-top: 3px solid var(--line); margin-top: 40px; padding-block: 26p
 .day100-dots button.active { background:var(--gold); }
 @media(max-width:560px){.day100-caption{font-size:13px;padding:8px 10px}.day100-head{gap:8px}}
 
+.about p { color: var(--muted); font-size: 17px; line-height: 1.7; max-width: 80ch; margin: 0 0 14px; }
+.about p strong { color: var(--ink); }
+.about ul { list-style: none; padding: 0; margin: 18px 0 0; display: flex; flex-wrap: wrap; gap: 10px; }
+.about li { background: var(--surface); border: 2px solid var(--line); padding: 7px 12px; font-weight: 600; font-size: 14px; }
 </style>
 <link rel="stylesheet" href="/assets/cursor.css">
 </head>
@@ -274,11 +290,13 @@ footer { border-top: 3px solid var(--line); margin-top: 40px; padding-block: 26p
 <div class="wrap">
   <nav class="nav" aria-label="Main">
     <a class="logo" href="#top"><i>G</i>GT OFFICIAL</a>
-    <ul>
+    <button class="menu-btn" id="menuBtn" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="navList"><span></span></button>
+    <ul id="navList">
       <li><a href="#games">Games</a></li>
       <li><a href="#series">Series</a></li>
       <li><a href="#videos">Videos</a></li>
       <li><a href="#community">Community</a></li>
+      <li><a href="#about">About</a></li>
       <li><a href="/downloads/">Downloads</a></li>
       <li><a href="#discuss">Let's Discuss</a></li>
     </ul>
@@ -335,6 +353,15 @@ footer { border-top: 3px solid var(--line); margin-top: 40px; padding-block: 26p
   <section id="community">
     <div class="sec-head"><h2>Join the squad</h2></div>
     <div class="community" id="communityCards"></div>
+  </section>
+
+  <section id="about" class="about">
+    <div class="sec-head"><h2>About GT Official</h2></div>
+    <p><strong>GT Official</strong> is a Hindi gaming YouTube channel that posts new Minecraft and gaming videos every day. We play Minecraft Skyblock on Hypixel, Fakepixel, CraftersMC and CubeCraft, and we also cover Oneblock, RLCraft, Cobblemon and Pixelmon, and ARK Ultimate Mobile.</p>
+    <p>Looking for Minecraft gameplay in Hindi, full series with day-by-day progress, or tips for your next world? Browse the playlists and latest videos above, then subscribe on YouTube so you never miss a new upload.</p>
+    <ul aria-label="Topics we cover">
+      <li>Minecraft Hindi</li><li>Minecraft Skyblock</li><li>Oneblock</li><li>RLCraft</li><li>Cobblemon &amp; Pixelmon</li><li>ARK Ultimate Mobile</li><li>Hindi Gaming</li>
+    </ul>
   </section>
 
   <section id="discuss" class="discuss-section">
@@ -808,6 +835,18 @@ var yrEl = document.getElementById('yr'); if (yrEl) yrEl.textContent = new Date(
     post('comment',{postId:id,visitorId:visitorId,name:name,anonymous:an.checked,state:pickedState(),text:text}).then(function(){if(name)saveName(name);ta.value='';return openThread(postEl,true);}).catch(function(err){st.textContent='Reply failed: '+err.message;st.style.color='var(--red)';}).finally(function(){submit.disabled=false;});
   });
   var refresh=document.getElementById('discussRefresh');if(refresh)refresh.addEventListener('click',load);load();
+})();
+</script>
+<script>
+(function () {
+  var b = document.getElementById('menuBtn'), l = document.getElementById('navList');
+  if (!b || !l) return;
+  function set(o) { l.classList.toggle('open', o); b.setAttribute('aria-expanded', o ? 'true' : 'false'); b.setAttribute('aria-label', o ? 'Close menu' : 'Open menu'); }
+  b.addEventListener('click', function (e) { e.stopPropagation(); set(!l.classList.contains('open')); });
+  l.addEventListener('click', function (e) { if (e.target.closest('a')) set(false); });
+  document.addEventListener('click', function (e) { if (!l.contains(e.target)) set(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') set(false); });
+  window.addEventListener('resize', function () { if (window.innerWidth > 820) set(false); });
 })();
 </script>
 </body>
