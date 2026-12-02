@@ -139,6 +139,7 @@ input::placeholder { color: #6f69a3; }
 
   <div class="tabs" role="tablist" aria-label="What to edit">
     <button class="tab" role="tab" id="t-subs" data-tab="subs" aria-selected="true">Subscribers</button>
+    <button class="tab" role="tab" id="t-logo" data-tab="logo" aria-selected="false">Site logo</button>
     <button class="tab" role="tab" id="t-games" data-tab="games" aria-selected="false">Pick your game<span id="n-games"></span></button>
     <button class="tab" role="tab" id="t-series" data-tab="series">Featured series</button>
     <button class="tab" role="tab" id="t-playlists" data-tab="playlists" aria-selected="false">Playlists<span id="n-playlists"></span></button>
@@ -150,6 +151,7 @@ input::placeholder { color: #6f69a3; }
   </div>
 
   <section class="panel" id="p-subs" role="tabpanel" aria-labelledby="t-subs"></section>
+  <section class="panel" id="p-logo" role="tabpanel" aria-labelledby="t-logo" hidden></section>
   <section class="panel" id="p-games" role="tabpanel" aria-labelledby="t-games" hidden></section>
   <section class="panel" id="p-series" role="tabpanel" aria-labelledby="t-series" hidden></section>
   <section class="panel" id="p-playlists" role="tabpanel" aria-labelledby="t-playlists" hidden></section>
@@ -225,6 +227,7 @@ input::placeholder { color: #6f69a3; }
     d = d || {};
     return {
       subs: typeof d.subs === 'number' ? d.subs : 0,
+      logo: typeof d.logo === 'string' ? d.logo : '',
       games: Array.isArray(d.games) ? d.games : [],
       playlists: Array.isArray(d.playlists) ? d.playlists : [],
       videos: Array.isArray(d.videos) ? d.videos : [],
@@ -241,7 +244,7 @@ input::placeholder { color: #6f69a3; }
   }
   function switchTab(name) {
     tab = name;
-    ['subs', 'games', 'series', 'playlists', 'videos', 'day100', 'community', 'downloads', 'moderation'].forEach(function (t) {
+    ['subs', 'logo', 'games', 'series', 'playlists', 'videos', 'day100', 'community', 'downloads', 'moderation'].forEach(function (t) {
       $('t-' + t).setAttribute('aria-selected', String(t === name)); $('p-' + t).hidden = t !== name;
     });
     if (name === 'moderation') loadModeration();
@@ -473,6 +476,63 @@ input::placeholder { color: #6f69a3; }
     box.appendChild(el('div', { class: 'card' }, [field('Subscriber count', inp, 'You can type 10.2K, 1.5M or the full number.'), prev]));
   }
 
+  /* ---------- panel: site logo (the box next to GT OFFICIAL, top left of the website) ---------- */
+  function logoToDataUrl(file, done) {
+    var fr = new FileReader();
+    fr.onerror = function () { done(''); };
+    fr.onload = function () {
+      var im = new Image();
+      im.onerror = function () { done(''); };
+      im.onload = function () {
+        var sizes = [192, 160, 128, 96, 64], types = ['image/webp', 'image/png'];
+        for (var i = 0; i < sizes.length; i++) {
+          var sc = Math.min(1, sizes[i] / Math.max(im.width, im.height)), c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(im.width * sc)); c.height = Math.max(1, Math.round(im.height * sc));
+          c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+          for (var j = 0; j < types.length; j++) { var u = c.toDataURL(types[j], 0.9); if (u.indexOf('data:' + types[j]) === 0 && u.length <= 60000) { done(u); return; } }
+        }
+        done('');
+      };
+      im.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  }
+  function renderLogo() {
+    var box = $('p-logo'); box.textContent = '';
+    box.appendChild(el('h2', { text: 'Site logo' }));
+    box.appendChild(el('p', { class: 'lead', text: 'This picture replaces the green "G" box next to GT OFFICIAL at the top left of the website. Any size or shape works: it is resized and fitted to fill the box. Leave it empty to keep the green G.' }));
+    var status = el('small'), small = el('div', { class: 'thumbbox' }), big = el('div', { class: 'thumbbox' });
+    small.style.width = '34px'; small.style.aspectRatio = '1'; big.style.width = '140px'; big.style.aspectRatio = '1';
+    var urlIn;
+    function paint() {
+      [small, big].forEach(function (b) {
+        b.textContent = '';
+        if (cfg.logo) b.appendChild(el('img', { alt: 'Site logo preview', src: cfg.logo })); else b.textContent = b === small ? 'G' : 'No logo (green G is shown)';
+      });
+      status.textContent = cfg.logo ? (cfg.logo.indexOf('data:') === 0 ? 'Uploaded picture is set. Press Save changes to show it on the website.' : 'Picture link is set. Press Save changes to show it on the website.') : 'No logo set. The green G box is used.';
+    }
+    var file = el('input', { type: 'file', accept: 'image/*' });
+    file.addEventListener('change', function () {
+      var f = file.files && file.files[0]; if (!f) return;
+      status.textContent = 'Preparing picture…';
+      logoToDataUrl(f, function (u) {
+        if (!u) { status.textContent = 'Could not use that file. Try a PNG, JPG or WEBP picture.'; return; }
+        cfg.logo = u; urlIn.value = ''; paint(); touch();
+      });
+      file.value = '';
+    });
+    urlIn = textIn(cfg.logo && cfg.logo.indexOf('data:') !== 0 ? cfg.logo : '', function (t) { cfg.logo = t.trim(); paint(); touch(); }, { placeholder: 'https://… (optional, instead of uploading)', maxlength: '1000' });
+    var rm = el('button', { type: 'button', class: 'mini danger', text: 'Remove logo (use green G)' });
+    rm.addEventListener('click', function () { cfg.logo = ''; urlIn.value = ''; paint(); touch(); });
+    box.appendChild(el('div', { class: 'card' }, [
+      el('div', { class: 'vid' }, [big, el('div', { class: 'f', style: 'flex:1;min-width:0;gap:10px;display:grid' }, [
+        el('span', { class: 'fl', text: 'Upload a picture from your computer' }), file,
+        el('span', { class: 'fl', text: 'Or paste a picture link' }), urlIn,
+        el('div', { style: 'display:flex;align-items:center;gap:12px' }, [el('span', { text: 'Size in the menu:' }), small, rm]), status])])
+    ]));
+    paint();
+  }
+
   /* ---------- panel: pick your game ---------- */
   function renderGames() {
     var box = $('p-games'); box.textContent = '';
@@ -686,11 +746,12 @@ input::placeholder { color: #6f69a3; }
     ]));
   }
 
-  function renderAll() { renderSubs(); renderGames(); renderPlaylists(); renderVideos(); renderDay100(); renderSeries(); renderCommunity(); touch(); }
+  function renderAll() { renderSubs(); renderLogo(); renderGames(); renderPlaylists(); renderVideos(); renderDay100(); renderSeries(); renderCommunity(); touch(); }
 
   /* ---------- save ---------- */
   function problems() {
     var out = [];
+    if (cfg.logo && !/^https:\/\/\S+$/i.test(cfg.logo) && !/^data:image\/(png|jpeg|webp|gif);base64,/.test(cfg.logo)) out.push({ tab: 'logo', msg: 'Site logo must be an uploaded picture or an HTTPS link.' });
     if (subsBad || !Number.isFinite(cfg.subs)) out.push({ tab: 'subs', msg: 'The subscriber count is not a valid number.' });
     cfg.games.forEach(function (g, i) {
       if (!String(g.name).trim()) out.push({ tab: 'games', msg: 'Card ' + (i + 1) + ' needs a name.' });

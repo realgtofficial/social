@@ -8,6 +8,7 @@ export type SiteConfig = {
   games: { name: string; count: number; desc: string; url: string }[];
   playlists: { name: string; tag: string; count: number; unit: "videos" | "lessons"; url: string }[];
   videos: { id: string; list: string; title: string; game: string }[];
+  logo: string;
   day100Thumbnails: { title: string; image: string; link: string }[];
   series: { title: string; desc: string; buttonText: string; buttonUrl: string; image: string; images: string[] };
   communityCards: { title: string; desc: string; buttonText: string; buttonUrl: string; detail: string }[];
@@ -46,6 +47,16 @@ function ytLink(v: unknown, label: string): string {
   }
   if (u.protocol !== "https:" || !YT_HOSTS.has(u.hostname)) throw new ValidationError(`${label} must be a youtube.com link.`);
   return u.toString();
+}
+
+function logoValue(v: unknown): string {
+  const t = text(v, 60000, "Site logo");
+  if (!t) return "";
+  if (/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(t)) return t;
+  if (t.length > 1000) throw new ValidationError("Site logo link is too long.");
+  let u: URL; try { u = new URL(t); } catch { throw new ValidationError("Site logo must be an uploaded picture or a valid HTTPS link."); }
+  if (u.protocol !== "https:") throw new ValidationError("Site logo link must use HTTPS.");
+  return t;
 }
 
 function list(v: unknown, max: number, label: string): unknown[] {
@@ -120,5 +131,5 @@ export function sanitizeConfig(input: unknown): SiteConfig {
     if (pl && !/^[A-Za-z0-9_-]{10,64}$/.test(pl)) throw new ValidationError(`Video ${i + 1} playlist ID is not valid.`);
     return { id, list: pl, title: text(o.title, 150, `Video ${i + 1} title`, true), game: text(o.game, 30, `Video ${i + 1} game`) };
   });
-  return { subs: whole(c.subs, 0, 2_000_000_000, "Subscriber count"), games, playlists, videos, day100Thumbnails, series, communityCards, footerText, footerLinkText, footerLinkUrl };
+  return { subs: whole(c.subs, 0, 2_000_000_000, "Subscriber count"), logo: logoValue(c.logo), games, playlists, videos, day100Thumbnails, series, communityCards, footerText, footerLinkText, footerLinkUrl };
 }

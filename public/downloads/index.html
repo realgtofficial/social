@@ -40,6 +40,8 @@ h1, h2, h3 { font-family: var(--pixel); margin: 0; line-height: 1.15; text-wrap:
 .nav { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 18px; }
 .logo { display: flex; align-items: center; gap: 10px; text-decoration: none; font-family: var(--pixel); font-weight: 700; font-size: 22px; }
 .logo i { width: 34px; height: 34px; background: var(--green); box-shadow: 4px 4px 0 var(--violet); display: grid; place-items: center; color: var(--bg); font-style: normal; font-size: 16px; }
+.logo i.has-img { background: var(--bg); overflow: hidden; }
+.logo i img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .back { text-decoration: none; padding: 8px 12px; font-weight: 600; color: var(--gold); font-size: 14px; border-radius: 6px; }
 .back:hover { background: var(--surface); }
 
@@ -103,6 +105,20 @@ footer { border-top: 3px solid var(--line); padding-block: 22px 40px; color: var
     <a class="logo" href="/"><i>G</i>GT OFFICIAL</a>
     <a class="back" href="/">← Back to website</a>
   </nav>
+<script>
+/* Site logo: set from Admin -> Site logo. Empty = the green G box. Cached so it does not flash on page load. */
+window.setSiteLogo = function (src) {
+  var ok = typeof src === 'string' && (/^https:\/\/\S+$/i.test(src) || /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+\/=]+$/.test(src));
+  var boxes = document.querySelectorAll('.logo i');
+  for (var n = 0; n < boxes.length; n++) {
+    var b = boxes[n]; b.textContent = '';
+    if (ok) { var im = new Image(); im.alt = ''; im.decoding = 'async'; im.onerror = function () { this.parentNode.classList.remove('has-img'); this.parentNode.textContent = 'G'; }; im.src = src; b.appendChild(im); b.classList.add('has-img'); }
+    else { b.classList.remove('has-img'); b.textContent = 'G'; }
+  }
+};
+try { var c = localStorage.getItem('gt_logo'); if (c) window.setSiteLogo(c); } catch (e) {}
+window.applySiteLogo = function (src) { src = typeof src === 'string' ? src : ''; window.setSiteLogo(src); try { if (src) localStorage.setItem('gt_logo', src); else localStorage.removeItem('gt_logo'); } catch (e) {} };
+</script>
 
   <header class="head">
     <h1>Downloads</h1>
@@ -130,6 +146,9 @@ footer { border-top: 3px solid var(--line); padding-block: 22px 40px; color: var
   </div>
 </div>
 
+<script>
+fetch('/api/config',{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(c){ if(c&&typeof c.logo==='string') window.applySiteLogo(c.logo); }).catch(function(){});
+</script>
 <script>
 (function () {
   'use strict';

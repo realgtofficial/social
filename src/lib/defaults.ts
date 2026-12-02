@@ -156,6 +156,7 @@ export const DEFAULTS = {
     {"title":"Discord","desc":"Chat with other fans and find players. Add your invite link here.","buttonText":"ADD INVITE LINK","buttonUrl":"","detail":""},
     {"title":"Play with us","desc":"Server address (replace with yours):","buttonText":"","buttonUrl":"","detail":"play.example.com"}
   ],
+  "logo": "",
   "footerText": "© 2026 GT Official. Fan content, not affiliated with Mojang, Microsoft, Roblox or Supercell.",
   "footerLinkText": "youtube.com/@gtofficial",
   "footerLinkUrl": "https://www.youtube.com/@gtofficial",
