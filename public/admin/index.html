@@ -271,25 +271,47 @@ input::placeholder { color: #6f69a3; }
     box.appendChild(el('p', { class: 'lead', text: 'Posts here appear on the Downloads page of your website (gtofficial.pages.dev/downloads). Visitors can open the links and react with any emoji. Only you can post. These save instantly, you do not need the Save changes button.' }));
 
     var title = el('input', { type: 'text', maxlength: '120', placeholder: 'e.g. Skyblock texture pack 1.21', autocomplete: 'off' });
-    var links = el('textarea', { rows: '4', placeholder: 'One link per line. Optional name before a bar:\nMediaFire | https://www.mediafire.com/file/…\nhttps://drive.google.com/…' });
+    var linkRows = el('div', { style: 'display:grid;gap:8px' }), addLink = el('button', { type: 'button', class: 'mini', text: '+ Add another link' });
+    function addRow(label, url) {
+      var n = el('input', { type: 'text', maxlength: '60', placeholder: 'Name shown to visitors (e.g. Download Mod)', autocomplete: 'off', value: label || '' });
+      var u = el('input', { type: 'text', placeholder: 'https://… (the link)', autocomplete: 'off', value: url || '' });
+      var x = el('button', { type: 'button', class: 'mini danger', text: '✕', title: 'Remove this link', 'aria-label': 'Remove this link' });
+      var row = el('div', { class: 'dl-row', style: 'display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;gap:8px;align-items:center' }, [n, u, x]);
+      x.addEventListener('click', function () { if (linkRows.children.length > 1) row.remove(); else { n.value = ''; u.value = ''; } addLink.disabled = linkRows.children.length >= 10; });
+      linkRows.appendChild(row); addLink.disabled = linkRows.children.length >= 10;
+    }
+    function setRows(list) { linkRows.textContent = ''; (list && list.length ? list : [{ label: '', url: '' }]).forEach(function (l) { addRow(l.label, l.url); }); }
+    function readRows() {
+      var out = [], bad = null;
+      Array.prototype.forEach.call(linkRows.children, function (row, i) {
+        var ins = row.querySelectorAll('input'), label = ins[0].value.trim(), url = ins[1].value.trim();
+        if (!label && !url) return;
+        if (!/^https:\/\/\S+$/i.test(url) && !bad) bad = 'Link ' + (i + 1) + ': the link must start with https:// and have no spaces.';
+        out.push({ label: label, url: url });
+      });
+      return { links: out, error: bad };
+    }
+    addLink.addEventListener('click', function () { if (linkRows.children.length < 10) { addRow('', ''); linkRows.lastChild.querySelector('input').focus(); } });
+    setRows([]);
+    var linksBox = el('div', { class: 'f' }, [linkRows, el('div', {}, [addLink])]);
     var status = el('span', { class: 'lead' });
     var go = el('button', { type: 'button', class: 'btn', text: 'Post download' });
     var cancel = el('button', { type: 'button', class: 'btn ghost', text: 'Cancel edit' }); cancel.hidden = true;
     var form = el('div', { class: 'admin-post-box dl-form' }, [
       el('label', { class: 'fl', text: 'New download post' }),
       field('Title', title, null, null),
-      field('Links (up to 10, must start with https://)', links, 'Optional: type a name, then | then the link. The link is shown under the title.', null),
+      el('div', { class: 'f' }, [el('span', { class: 'fl', text: 'Links (up to 10)' }), linksBox, el('small', { text: 'Type a name to show a clickable name instead of the long link (e.g. "Download Mod"). Leave the name empty to show the link itself.' })]),
       el('div', { class: 'rowbtns' }, [go, cancel, status])
     ]);
     box.appendChild(form);
     var listBox = el('div', { class: 'moderation-list' }), info = el('div', { class: 'lead', text: 'Loading downloads…' });
     box.appendChild(info); box.appendChild(listBox);
 
-    function resetForm() { dlEditing = null; title.value = ''; links.value = ''; go.textContent = 'Post download'; cancel.hidden = true; form.firstChild.textContent = 'New download post'; }
+    function resetForm() { dlEditing = null; title.value = ''; setRows([]); go.textContent = 'Post download'; cancel.hidden = true; form.firstChild.textContent = 'New download post'; }
     cancel.addEventListener('click', function () { resetForm(); status.textContent = ''; });
     go.addEventListener('click', function () {
       var t = title.value.trim(); if (!t) { status.textContent = 'Write a title first.'; return; }
-      var pl = parseLinkLines(links.value);
+      var pl = readRows();
       if (!pl.links.length) { status.textContent = 'Add at least one link.'; return; }
       if (pl.error) { status.textContent = pl.error; return; }
       if (pl.links.length > 10) { status.textContent = 'Up to 10 links per post.'; return; }
@@ -311,10 +333,10 @@ input::placeholder { color: #6f69a3; }
         info.textContent = posts.length ? posts.length + ' download post(s).' : 'No downloads yet. Add your first one above.';
         posts.forEach(function (p) {
           var total = (p.reactions || []).reduce(function (n, r) { return n + r.count; }, 0);
-          var ul = el('ul', { class: 'dl-links' }, (p.links || []).map(function (l) { return el('li', {}, [l.label ? l.label + ': ' : '', el('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer', text: l.url })]); }));
+          var ul = el('ul', { class: 'dl-links' }, (p.links || []).map(function (l) { return el('li', {}, [el('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer', text: l.label || l.url }), l.label ? el('span', { class: 'moderation-meta', text: '  → ' + l.url }) : '']); }));
           var edit = el('button', { type: 'button', class: 'mini', text: 'Edit' });
           edit.addEventListener('click', function () {
-            dlEditing = p.id; title.value = p.title; links.value = linesFromLinks(p.links);
+            dlEditing = p.id; title.value = p.title; setRows(p.links);
             go.textContent = 'Save changes'; cancel.hidden = false; form.firstChild.textContent = 'Editing: ' + p.title; status.textContent = '';
             form.scrollIntoView({ behavior: 'smooth', block: 'start' }); title.focus();
           });
