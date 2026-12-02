@@ -5,7 +5,7 @@ export class ValidationError extends Error {}
 
 export type SiteConfig = {
   subs: number;
-  games: { name: string; count: number; desc: string; url: string }[];
+  games: { name: string; count: number; desc: string; url: string; icon: string }[];
   playlists: { name: string; tag: string; count: number; unit: "videos" | "lessons"; url: string }[];
   videos: { id: string; list: string; title: string; game: string }[];
   logo: string;
@@ -49,13 +49,13 @@ function ytLink(v: unknown, label: string): string {
   return u.toString();
 }
 
-function logoValue(v: unknown): string {
-  const t = text(v, 60000, "Site logo");
+function imageValue(v: unknown, label: string, max: number): string {
+  const t = text(v, max, label);
   if (!t) return "";
   if (/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(t)) return t;
-  if (t.length > 1000) throw new ValidationError("Site logo link is too long.");
-  let u: URL; try { u = new URL(t); } catch { throw new ValidationError("Site logo must be an uploaded picture or a valid HTTPS link."); }
-  if (u.protocol !== "https:") throw new ValidationError("Site logo link must use HTTPS.");
+  if (t.length > 1000) throw new ValidationError(`${label} link is too long.`);
+  let u: URL; try { u = new URL(t); } catch { throw new ValidationError(`${label} must be an uploaded picture or a valid HTTPS link.`); }
+  if (u.protocol !== "https:") throw new ValidationError(`${label} link must use HTTPS.`);
   return t;
 }
 
@@ -79,6 +79,7 @@ export function sanitizeConfig(input: unknown): SiteConfig {
       count: whole(o.count, 0, 10_000_000, `Game card ${i + 1} video count`),
       desc: text(o.desc, 140, `Game card ${i + 1} text`),
       url: ytLink(o.url, `Game card ${i + 1} link`),
+      icon: imageValue(o.icon, `Game card ${i + 1} picture`, 40000),
     };
   });
   const playlists = list(c.playlists, 100, "Playlists").map((p, i) => {
@@ -131,5 +132,5 @@ export function sanitizeConfig(input: unknown): SiteConfig {
     if (pl && !/^[A-Za-z0-9_-]{10,64}$/.test(pl)) throw new ValidationError(`Video ${i + 1} playlist ID is not valid.`);
     return { id, list: pl, title: text(o.title, 150, `Video ${i + 1} title`, true), game: text(o.game, 30, `Video ${i + 1} game`) };
   });
-  return { subs: whole(c.subs, 0, 2_000_000_000, "Subscriber count"), logo: logoValue(c.logo), games, playlists, videos, day100Thumbnails, series, communityCards, footerText, footerLinkText, footerLinkUrl };
+  return { subs: whole(c.subs, 0, 2_000_000_000, "Subscriber count"), logo: imageValue(c.logo, "Site logo", 60000), games, playlists, videos, day100Thumbnails, series, communityCards, footerText, footerLinkText, footerLinkUrl };
 }

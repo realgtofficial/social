@@ -477,7 +477,7 @@ input::placeholder { color: #6f69a3; }
   }
 
   /* ---------- panel: site logo (the box next to GT OFFICIAL, top left of the website) ---------- */
-  function logoToDataUrl(file, done) {
+  function fileToDataUrl(file, maxLen, done) {
     var fr = new FileReader();
     fr.onerror = function () { done(''); };
     fr.onload = function () {
@@ -489,7 +489,7 @@ input::placeholder { color: #6f69a3; }
           var sc = Math.min(1, sizes[i] / Math.max(im.width, im.height)), c = document.createElement('canvas');
           c.width = Math.max(1, Math.round(im.width * sc)); c.height = Math.max(1, Math.round(im.height * sc));
           c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
-          for (var j = 0; j < types.length; j++) { var u = c.toDataURL(types[j], 0.9); if (u.indexOf('data:' + types[j]) === 0 && u.length <= 60000) { done(u); return; } }
+          for (var j = 0; j < types.length; j++) { var u = c.toDataURL(types[j], 0.9); if (u.indexOf('data:' + types[j]) === 0 && u.length <= maxLen) { done(u); return; } }
         }
         done('');
       };
@@ -515,7 +515,7 @@ input::placeholder { color: #6f69a3; }
     file.addEventListener('change', function () {
       var f = file.files && file.files[0]; if (!f) return;
       status.textContent = 'Preparing picture…';
-      logoToDataUrl(f, function (u) {
+      fileToDataUrl(f, 60000, function (u) {
         if (!u) { status.textContent = 'Could not use that file. Try a PNG, JPG or WEBP picture.'; return; }
         cfg.logo = u; urlIn.value = ''; paint(); touch();
       });
@@ -533,6 +533,28 @@ input::placeholder { color: #6f69a3; }
     paint();
   }
 
+  /* small picture picker used by the game cards: upload a file or paste an HTTPS link; empty = the coloured letter box */
+  function iconPicker(g) {
+    var prev = el('div', { class: 'thumbbox' }), st = el('small'), urlIn;
+    prev.style.width = '54px'; prev.style.aspectRatio = '1'; prev.style.flex = 'none';
+    function paint() {
+      prev.textContent = '';
+      if (g.icon) prev.appendChild(el('img', { alt: '', src: g.icon })); else prev.textContent = (String(g.name || '?').charAt(0) || '?').toUpperCase();
+      st.textContent = g.icon ? 'Picture set. Press Save changes to show it on the website.' : 'No picture: the coloured letter box is shown.';
+    }
+    var file = el('input', { type: 'file', accept: 'image/*' });
+    file.addEventListener('change', function () {
+      var f = file.files && file.files[0]; if (!f) return; st.textContent = 'Preparing picture…';
+      fileToDataUrl(f, 40000, function (u) { if (!u) { st.textContent = 'Could not use that file. Try a PNG, JPG or WEBP picture.'; return; } g.icon = u; urlIn.value = ''; paint(); touch(); });
+      file.value = '';
+    });
+    urlIn = textIn(g.icon && g.icon.indexOf('data:') !== 0 ? g.icon : '', function (t) { g.icon = t.trim(); paint(); touch(); }, { placeholder: 'Or paste a picture link https://…', maxlength: '1000' });
+    var rm = el('button', { type: 'button', class: 'mini danger', text: 'Remove picture' });
+    rm.addEventListener('click', function () { g.icon = ''; urlIn.value = ''; paint(); touch(); });
+    paint();
+    return el('div', { class: 'f wide' }, [el('span', { class: 'fl', text: 'Card picture (optional, replaces the letter box)' }), el('div', { class: 'vid' }, [prev, el('div', { style: 'flex:1;min-width:0;display:grid;gap:8px' }, [file, urlIn, el('div', { style: 'display:flex;align-items:center;gap:10px' }, [rm, st])])])]);
+  }
+
   /* ---------- panel: pick your game ---------- */
   function renderGames() {
     var box = $('p-games'); box.textContent = '';
@@ -541,7 +563,7 @@ input::placeholder { color: #6f69a3; }
     var add = el('button', { type: 'button', class: 'btn', text: '+ ADD CARD' });
     add.disabled = cfg.games.length >= 8;
     add.addEventListener('click', function () {
-      cfg.games.push({ name: '', count: 0, desc: 'Our biggest playlists. Watch the full series on YouTube.', url: '' }); touch(); renderGames();
+      cfg.games.push({ name: '', count: 0, desc: 'Our biggest playlists. Watch the full series on YouTube.', url: '' , icon: '' }); touch(); renderGames();
       var r = $('p-games').querySelectorAll('.row'); if (r.length) r[r.length - 1].querySelector('input').focus();
     });
     box.appendChild(el('div', { class: 'toolbar' }, [add, el('span', { class: 'count', text: cfg.games.length + ' of 8 cards' })]));
@@ -551,6 +573,7 @@ input::placeholder { color: #6f69a3; }
       var row;
       row = rowShell('Card', i, cfg.games, g.name, [
         field('Name', textIn(g.name, function (v) { g.name = v; row._title.textContent = v || '(new)'; touch(); }, { maxlength: '60' })),
+        iconPicker(g),
         field('Number of videos', numIn(g.count, function (v) { g.count = v; touch(); })),
         field('Short text', textIn(g.desc, function (v) { g.desc = v; touch(); }, { maxlength: '140' }), null, 'wide'),
         field('Opens this YouTube link (optional)', textIn(g.url, function (v) { g.url = v; touch(); }, { placeholder: 'Leave empty to open your playlists page' }), null, 'wide')

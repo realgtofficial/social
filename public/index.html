@@ -113,6 +113,8 @@ section { padding-block: 44px; }
 .game { background: var(--surface); border: 3px solid #000; box-shadow: 6px 6px 0 var(--c); padding: 20px; display: flex; flex-direction: column; gap: 10px; min-width: 0; transition: transform .1s; }
 .game:hover { transform: translateY(-4px); }
 .game .ico { width: 54px; height: 54px; background: var(--c); border: 3px solid #000; display: grid; place-items: center; font-family: var(--pixel); font-size: 22px; color: #0d0b1e; }
+.game .ico.has-img { background: var(--bg); overflow: hidden; }
+.game .ico img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .game h3 { font-size: 20px; }
 .game p { margin: 0; color: var(--muted); font-size: 14px; }
 .game small { font-family: var(--pixel); color: var(--c); font-size: 12px; margin-top: auto; }
@@ -447,10 +449,11 @@ function renderDay100(items) {
   runSlider(root, '.day100-slide', 3000);
 }
 
+function safeImg(u) { return typeof u === 'string' && (/^https:\/\/\S+$/i.test(u) || /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+\/=]+$/.test(u)) ? u : ''; }
 function renderGames(list) {
   document.getElementById('gamesGrid').innerHTML = list.map(function (g, i) {
     var href = safeUrl(g.url, CHANNEL + '/playlists');
-    return '<a class="game" style="--c:' + COLORS[i % COLORS.length] + '" href="' + esc(href) + '" target="_blank" rel="noopener"><div class="ico">' + esc(String(g.name || '?').charAt(0).toUpperCase()) + '</div><h3>' + esc(g.name) + '</h3><p>' + esc(g.desc || '') + '</p><small>' + esc(countText(g.count, 'videos').toUpperCase() + ' →') + '</small></a>';
+    return '<a class="game" style="--c:' + COLORS[i % COLORS.length] + '" href="' + esc(href) + '" target="_blank" rel="noopener">' + (safeImg(g.icon) ? '<div class="ico has-img"><img alt="" src="' + esc(safeImg(g.icon)) + '"></div>' : '<div class="ico">' + esc(String(g.name || '?').charAt(0).toUpperCase()) + '</div>') + '<h3>' + esc(g.name) + '</h3><p>' + esc(g.desc || '') + '</p><small>' + esc(countText(g.count, 'videos').toUpperCase() + ' →') + '</small></a>';
   }).join('');
 }
 

@@ -21,7 +21,7 @@ export const onRequest = async ({ request, env }: { request: Request; env: Env }
   if (noKV) return noKV;
 
   const raw = await request.text();
-  if (raw.length > 200_000) return reply({ error: "That is too much data to save." }, 413);
+  if (raw.length > 500_000) return reply({ error: "That is too much data to save." }, 413);
   let clean;
   try {
     clean = sanitizeConfig(JSON.parse(raw));
