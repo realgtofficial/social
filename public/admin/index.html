@@ -362,13 +362,81 @@ input::placeholder { color: #6f69a3; }
     loadList();
   }
 
+  /* ---------- Discuss: held messages (suspicious words) + the word list ---------- */
+  function setModCount(n) { var t = $('t-moderation'); if (t) t.textContent = 'Discuss moderation' + (n ? ' (' + n + ' waiting)' : ''); }
+  function ensureModTools(list) {
+    var pend = $('modPending'), words = $('modWords');
+    if (!pend) {
+      pend = el('div', { id: 'modPending' }); list.parentNode.insertBefore(pend, $('moderationStatus'));
+      var ta = el('textarea', { rows: '3', placeholder: 'One word or phrase per line (or separated by commas)', maxlength: '4000' });
+      var st = el('small', { class: 'lead' }), save = el('button', { type: 'button', class: 'mini', text: 'Save words' });
+      words = el('div', { id: 'modWords', class: 'admin-post-box' }, [
+        el('label', { class: 'fl', text: 'Extra words that need your approval' }),
+        el('p', { class: 'lead', text: 'Rude and spam words (English and Hindi) are already checked. Add your own here: a message with any of these is held until you approve it. Links are always blocked.' }),
+        ta, el('div', { class: 'rowbtns' }, [save, st])
+      ]);
+      list.parentNode.insertBefore(words, $('moderationStatus'));
+      api('/api/discuss?action=words').then(function (r) { if (r.ok) ta.value = (r.data.words || []).join('\n'); });
+      save.addEventListener('click', function () {
+        save.disabled = true; st.textContent = 'Saving…';
+        api('/api/discuss?action=words', 'POST', { words: ta.value }).then(function (out) {
+          save.disabled = false;
+          if (out.status === 401) { forgetLogin('Your admin session ended. Log in again.'); return; }
+          if (!out.ok) { st.textContent = out.data.error || 'Could not save.'; return; }
+          ta.value = (out.data.words || []).join('\n'); st.textContent = 'Saved (' + (out.data.words || []).length + ' words).'; toast('Word list saved.');
+        }).catch(function () { save.disabled = false; st.textContent = 'Could not reach server.'; });
+      });
+    }
+    return { pending: pend, words: words };
+  }
+  function renderPending(box, posts, comments) {
+    box.textContent = ''; setModCount(posts.length + comments.length);
+    if (!posts.length && !comments.length) return;
+    box.appendChild(el('h3', { text: 'Waiting for your approval (' + (posts.length + comments.length) + ')' }));
+    box.appendChild(el('p', { class: 'lead', text: 'These were held because of rude or suspicious words. Visitors cannot see them until you approve. Reject deletes them.' }));
+    function card(kind, who, when, text, flags, ctx, onApprove, onReject) {
+      var ap = el('button', { type: 'button', class: 'mini', text: 'Approve' }), rj = el('button', { type: 'button', class: 'mini danger', text: 'Reject' });
+      function run(btn, fn, okMsg) {
+        ap.disabled = rj.disabled = true;
+        fn().then(function (out) {
+          if (out.status === 401) { forgetLogin('Your admin session ended. Log in again.'); return; }
+          if (!out.ok) { toast(out.data.error || 'Could not do that.', true); ap.disabled = rj.disabled = false; return; }
+          toast(okMsg); loadModeration();
+        }).catch(function () { toast('Could not reach server.', true); ap.disabled = rj.disabled = false; });
+      }
+      ap.addEventListener('click', function () { run(ap, onApprove, 'Approved. It is public now.'); });
+      rj.addEventListener('click', function () { if (confirm('Reject and delete this ' + kind + '?')) run(rj, onReject, 'Rejected and deleted.'); });
+      return el('article', { class: 'moderation-post', style: 'border-color:var(--gold)' }, [
+        el('header', {}, [el('span', {}, [el('b', { text: who }), el('span', { class: 'admin-tag', text: kind.toUpperCase() })]), el('span', { class: 'moderation-meta', text: new Date(when || Date.now()).toLocaleString() })]),
+        ctx ? el('div', { class: 'moderation-meta', text: 'In reply to: ' + ctx }) : null,
+        el('p', { text: text || '' }),
+        el('div', { class: 'moderation-meta', text: 'Flagged: ' + (flags && flags.length ? flags.join(', ') : 'suspicious content') }),
+        el('div', { class: 'rowbtns', style: 'margin-top:10px' }, [ap, rj])
+      ]);
+    }
+    posts.forEach(function (p) {
+      box.appendChild(card('post', (p.anonymous ? 'Anonymous' : (p.name || 'Unnamed')) + (p.region ? ' | ' + p.region : ''), p.createdAt, p.text, p.flags, '',
+        function () { return api('/api/discuss?action=approve', 'POST', { postId: p.id }); },
+        function () { return api('/api/discuss?action=delete', 'POST', { postId: p.id }); }));
+    });
+    comments.forEach(function (c) {
+      box.appendChild(card('reply', (c.name || 'Unnamed') + (c.region ? ' | ' + c.region : ''), c.createdAt, c.text, c.flags, c.postText,
+        function () { return api('/api/discuss?action=approve', 'POST', { postId: c.postId, commentId: c.id }); },
+        function () { return api('/api/discuss?action=rejectComment', 'POST', { postId: c.postId, commentId: c.id }); }));
+    });
+  }
+
   function loadModeration() {
     var status = $('moderationStatus'), list = $('moderationList');
     status.textContent = 'Loading community posts…'; list.innerHTML = '';
+    var tools = ensureModTools(list);
     api('/api/discuss?action=moderate').then(function (res) {
       if (res.status === 401) { forgetLogin('Your admin session ended. Log in again.'); return; }
       if (!res.ok) { status.textContent = res.data.error || 'Could not load community posts.'; return; }
-      var posts = res.data.posts || []; status.textContent = posts.length ? posts.length + ' post(s) loaded.' : 'No community posts yet.';
+      var allPosts = res.data.posts || [], pc = res.data.pendingComments || [];
+      var posts = allPosts.filter(function (p) { return p.status !== 'pending'; });
+      renderPending(tools.pending, allPosts.filter(function (p) { return p.status === 'pending'; }), pc);
+      status.textContent = posts.length ? posts.length + ' post(s) loaded.' : 'No community posts yet.';
       posts.forEach(function (p) {
         var card = el('article', { class: 'moderation-post' });
         var author = p.admin ? 'Admin' : (p.anonymous ? 'Anonymous' : (p.name || 'Unnamed')) + (p.region ? ' | ' + p.region : '');
@@ -853,7 +921,7 @@ input::placeholder { color: #6f69a3; }
       cfg = normalize(res.data); saved = JSON.stringify(cfg);
     });
     ready.then(function () {
-      $('boot').hidden = true; $('appView').hidden = false; renderAll(); switchTab(tab);
+      $('boot').hidden = true; $('appView').hidden = false; renderAll(); switchTab(tab); loadModeration();
     }).catch(function () { $('boot').textContent = 'Could not load your site data. Refresh the page to try again.'; });
   }
   $('loginForm').addEventListener('submit', function (e) {

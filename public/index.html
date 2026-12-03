@@ -391,6 +391,7 @@ window.applySiteLogo = function (src) { src = typeof src === 'string' ? src : ''
       <input id="discussName" maxlength="30" placeholder="Your name" autocomplete="nickname">
       <textarea id="discussText" maxlength="2000" rows="4" placeholder="What would you like to discuss? (max 2000 characters)" required></textarea>
       <div class="discuss-form-foot"><small id="discussCount">0 / 2000</small><button class="btn gold" type="submit">POST</button></div>
+      <small class="discuss-time" style="display:block;margin-top:8px">Links are not allowed. Messages with rude or suspicious words are checked by the admin before they show.</small>
       <div id="discussStatus" role="status" class="discuss-status"></div>
     </form>
     <div class="discuss-list-head"><h3>Latest threads</h3><div class="discuss-tools"><label class="discuss-sort"><span>Sort</span><select id="discussSort" aria-label="Sort threads"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="az">A to Z</option><option value="za">Z to A</option></select></label><button type="button" id="discussRefresh" class="discuss-refresh">↻ Refresh</button></div></div>
@@ -810,9 +811,9 @@ var yrEl = document.getElementById('yr'); if (yrEl) yrEl.textContent = new Date(
     var displayName=anon.checked?'':nameEl.value.trim();
     if(!anon.checked&&!displayName){nameEl.focus();statusMsg('Enter your name, or tick Post anonymously.',true);return;}
     var submit=form.querySelector('button[type=submit]');submit.disabled=true;statusMsg('Posting…');
-    post('create',{text:message,name:displayName,anonymous:anon.checked,state:pickedState(),visitorId:visitorId}).then(function(){
+    post('create',{text:message,name:displayName,anonymous:anon.checked,state:pickedState(),visitorId:visitorId}).then(function(d){
       if(displayName)saveName(displayName);
-      textEl.value='';count.textContent='0 / 2000';statusMsg('Your thread is published!');load();
+      textEl.value='';count.textContent='0 / 2000';statusMsg(d&&d.pending?'Thanks! Your thread was sent to the admin for approval. It will appear here once approved.':'Your thread is published!');load();
     }).catch(function(err){statusMsg('Post failed: '+(err.message||'Please try again.'),true);}).finally(function(){submit.disabled=false;});
   });
 
@@ -852,7 +853,7 @@ var yrEl = document.getElementById('yr'); if (yrEl) yrEl.textContent = new Date(
     if(!text)return;
     if(!an.checked&&!name){nm.focus();st.textContent='Enter your name, or tick Reply anonymously.';st.style.color='var(--red)';return;}
     var submit=cf.querySelector('button[type=submit]');submit.disabled=true;
-    post('comment',{postId:id,visitorId:visitorId,name:name,anonymous:an.checked,state:pickedState(),text:text}).then(function(){if(name)saveName(name);ta.value='';return openThread(postEl,true);}).catch(function(err){st.textContent='Reply failed: '+err.message;st.style.color='var(--red)';}).finally(function(){submit.disabled=false;});
+    post('comment',{postId:id,visitorId:visitorId,name:name,anonymous:an.checked,state:pickedState(),text:text}).then(function(d){if(name)saveName(name);ta.value='';if(d&&d.pending){st.textContent='Thanks! Your reply was sent to the admin for approval. It will show once approved.';st.style.color='var(--gold)';return;}st.textContent='';return openThread(postEl,true);}).catch(function(err){st.textContent='Reply failed: '+err.message;st.style.color='var(--red)';}).finally(function(){submit.disabled=false;});
   });
   var refresh=document.getElementById('discussRefresh');if(refresh)refresh.addEventListener('click',load);load();
 })();
