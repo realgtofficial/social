@@ -207,6 +207,11 @@ body { overflow-x: clip; }
 .box h3 { font-size: 18px; margin-bottom: 8px; color: var(--gold); }
 .box p { margin: 0 0 14px; color: var(--muted); font-size: 15px; }
 .ip { font-family: var(--pixel); background: #000; color: var(--green); padding: 10px 12px; display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+.meter { display: inline-flex; align-items: flex-end; line-height: 1.2em; height: 1.2em; vertical-align: bottom; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.meter-slot { display: inline-block; overflow: hidden; height: 1.2em; line-height: 1.2em; }
+.meter-col { display: flex; flex-direction: column; will-change: transform; transform: translateY(0); }
+.meter-col > span { display: block; height: 1.2em; line-height: 1.2em; }
+@media (prefers-reduced-motion: reduce) { .meter-col { transition: none !important; transform: translateY(0) !important; } }
 
 
 /* Let's Discuss community board */
@@ -494,6 +499,102 @@ document.getElementById('plChips').addEventListener('click', function (e) {
 
 
 function safeHttps(u) { try { var x = new URL(u); return x.protocol === 'https:' ? x.href : ''; } catch (e) { return ''; } }
+/* A community card detail like "2.3K" or "1.5M" counts up from 0. Plain text (e.g. a server address) stays as it is. */
+function parseBigNumber(s) {
+  var m = /^((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*([kKmMbB])?$/.exec(String(s || '').trim());
+  if (!m) return null;
+  var n = parseFloat(m[1].replace(/,/g, ''));
+  if (!isFinite(n) || n < 0) return null;
+  var unit = (m[2] || '').toUpperCase();
+  var scale = unit === 'K' ? 1e3 : unit === 'M' ? 1e6 : unit === 'B' ? 1e9 : 1;
+  return { text: String(s).trim(), target: Math.round(n * scale), unit: unit, scale: scale };
+}
+function formatBigNumber(value, info) {
+  if (!info.unit) return String(Math.round(value));
+  return (value / info.scale).toFixed(1).replace(/\.0$/, '') + info.unit;
+}
+function meterChar(ch, slot, prev) {
+  var digit = /^[0-9]$/.test(ch);
+  var next = digit ? ch : ' ';
+  var from = (prev && /^[0-9]$/.test(prev)) ? prev : ' ';
+  if (from === next) {
+    if (slot.dataset.cur !== next) { slot.dataset.cur = next; slot.innerHTML = '<span class="meter-col"><span>' + next + '</span></span>'; }
+    return;
+  }
+  if (slot.dataset.cur === next) return;
+  slot.dataset.cur = next;
+  slot.innerHTML = '<span class="meter-col"><span>' + from + '</span><span>' + next + '</span></span>';
+  var col = slot.firstChild;
+  col.style.transition = 'none';
+  col.style.transform = 'translateY(0)';
+  col.getBoundingClientRect(); // reflow so transition runs
+  col.style.transition = 'transform 420ms cubic-bezier(.22,1,.36,1)';
+  col.style.transform = 'translateY(-1.2em)';
+  clearTimeout(slot._mt);
+  slot._mt = setTimeout(function () { if (slot.dataset.cur === next) slot.innerHTML = '<span class="meter-col"><span>' + next + '</span></span>'; }, 450);
+}
+function animateBigNumber(el) {
+  if (el._bigStarted) return;
+  el._bigStarted = true;
+  var info = parseBigNumber(el.getAttribute('data-countup'));
+  if (!info) { el.textContent = el.getAttribute('data-countup') || ''; return; }
+  var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced || !window.requestAnimationFrame) { el.textContent = info.text; return; }
+
+  var chars = info.text.split('');
+  var slots = [];
+  el.innerHTML = '';
+  var meter = document.createElement('span');
+  meter.className = 'meter';
+  meter.setAttribute('aria-label', info.text);
+  for (var i = 0; i < chars.length; i++) {
+    var slot = document.createElement('span');
+    slot.className = 'meter-slot';
+    slot.dataset.cur = '';
+    if (/^[0-9]$/.test(chars[i])) { meterChar('0', slot, ' '); slots.push(slot); }
+    else { slot.innerHTML = '<span class="meter-col"><span>' + esc(chars[i]) + '</span></span>'; slot.dataset.cur = chars[i]; slots.push(null); }
+    meter.appendChild(slot);
+  }
+  el.appendChild(meter);
+
+  var duration = 1800, start = null, prevText = '';
+  function step(ts) {
+    if (start === null) start = ts;
+    var p = Math.min(1, (ts - start) / duration);
+    var eased = 1 - Math.pow(1 - p, 3);
+    var text = p < 1 ? formatBigNumber(info.target * eased, info) : info.text;
+    if (text.length !== chars.length) text = info.text; // format change fallback
+    if (text !== prevText) {
+      for (var j = 0; j < chars.length; j++) {
+        var slotEl = slots[j];
+        if (!slotEl) continue;
+        meterChar(text[j] || ' ', slotEl, prevText[j] || ' ');
+      }
+      prevText = text;
+    }
+    if (p < 1) window.requestAnimationFrame(step);
+    else {
+      for (var k = 0; k < chars.length; k++) { if (slots[k]) meterChar(info.text[k] || ' ', slots[k], prevText[k] || ' '); }
+    }
+  }
+  window.requestAnimationFrame(step);
+}
+function initBigNumbers(root) {
+  var els = (root || document).querySelectorAll('[data-countup]');
+  for (var i = 0; i < els.length; i++) {
+    (function (el) {
+      if (el._bigStarted || el._bigWatched) return;
+      if (!window.IntersectionObserver) { animateBigNumber(el); return; }
+      var io = new IntersectionObserver(function (entries) {
+        for (var j = 0; j < entries.length; j++) {
+          if (entries[j].isIntersecting) { io.disconnect(); el._bigWatched = false; animateBigNumber(el); }
+        }
+      }, { threshold: 0.35 });
+      el._bigWatched = true;
+      io.observe(el);
+    })(els[i]);
+  }
+}
 function renderCommunityCards(cards) {
   var root = document.getElementById('communityCards'); if (!root) return;
   cards = Array.isArray(cards) ? cards.slice(0, 12) : [];
@@ -501,9 +602,11 @@ function renderCommunityCards(cards) {
     var btn = '', url = safeHttps(c.buttonUrl || ''), label = String(c.buttonText || '').trim();
     if (label && url) btn = '<a class="btn ' + (i % 2 ? 'gold' : 'red') + '" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(label) + '</a>';
     else if (label) btn = '<span class="btn ' + (i % 2 ? 'gold' : 'red') + '" aria-label="' + esc(label) + '">' + esc(label) + '</span>';
-    var detail = String(c.detail || '').trim() ? '<div class="ip">' + esc(c.detail) + '</div>' : '';
+    var rawDetail = String(c.detail || '').trim();
+    var detail = rawDetail ? '<div class="ip">' + (parseBigNumber(rawDetail) ? '<span data-countup="' + esc(rawDetail) + '">0</span>' : esc(rawDetail)) + '</div>' : '';
     return '<div class="box"><h3>' + esc(c.title || '') + '</h3><p>' + esc(c.desc || '') + '</p>' + detail + btn + '</div>';
   }).join('');
+  initBigNumbers(root);
 }
 function renderSeries(c) {
   var v = c.series || DEFAULTS.series || {}, title = document.getElementById('seriesTitle'), desc = document.getElementById('seriesDesc'), btn = document.getElementById('seriesButton'), art = document.getElementById('seriesArt'), fallback = document.getElementById('seriesArtFallback');

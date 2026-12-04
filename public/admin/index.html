@@ -562,7 +562,7 @@ input::placeholder { color: #6f69a3; }
     prev.textContent = 'Shows on the website as ' + fmtSubs(cfg.subs) + ' (' + cfg.subs.toLocaleString('en-IN') + ' subscribers).';
     subsBad = false;
     box.appendChild(el('h2', { text: 'Subscribers' }));
-    box.appendChild(el('p', { class: 'lead', text: 'This number is shown inside the Subscribe buttons. The counter on the website counts up from 0 to this number.' }));
+    box.appendChild(el('p', { class: 'lead', text: 'This number is shown inside the Subscribe buttons. The counter on the website counts up from 0 to this number. The big number inside the YouTube community box is changed separately under Community boxes & footer.' }));
     box.appendChild(el('div', { class: 'card' }, [field('Subscriber count', inp, 'You can type 10.2K, 1.5M or the full number.'), prev]));
   }
 
@@ -847,7 +847,7 @@ input::placeholder { color: #6f69a3; }
         field('Description', textIn(v.desc, function (t) { v.desc = t; touch(); }, { maxlength: '200' }), null, 'wide'),
         field('Button label (optional)', textIn(v.buttonText, function (t) { v.buttonText = t; touch(); }, { maxlength: '60' }), 'Leave empty to hide the button.'),
         field('Button URL (optional)', textIn(v.buttonUrl, function (t) { v.buttonUrl = t; touch(); }, { placeholder: 'https://…' }), 'Any HTTPS link.'),
-        field('Extra text / server address (optional)', textIn(v.detail, function (t) { v.detail = t; touch(); }, { maxlength: '100' }), null, 'wide')
+        field('Big number or extra text (optional)', textIn(v.detail, function (t) { v.detail = t; touch(); }, { maxlength: '100' }), 'A number like 2.3K or 1.5M counts up from 0 on the website. Any other text is shown as it is (for example a server address).', 'wide')
       ], renderCommunity); rows.appendChild(row);
     });
     box.appendChild(rows);
